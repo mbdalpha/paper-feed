@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "topic": "ml-systems",
+  "date": "2026-11-29",
+  "papers": [
+    {
+      "id": "arxiv:2611.34776",
+      "source": "arxiv",
+      "title": "DFly2: Turbocharging Long-Context Speculative Decoding by Sharing the Target's Sparsity",
+      "abstract": "To avoid the quadratic cost of dense attention over long contexts, models have turned natively sparse. We present DFly2, a block-parallel drafter that shares the target's sparsity.",
+      "authors": ["Hong Liu", "Rui Cen", "Junhan Shi", "Jianchen Zhu"],
+      "categories": ["cs.CL", "cs.LG"],
+      "published": "2026-11-25",
+      "url": "https://arxiv.org/abs/2611.34776",
+      "pdfUrl": "https://arxiv.org/pdf/2611.34776",
+      "importance": 9,
+      "tags": ["speculative decoding", "sparse attention", "long context"],
+      "why": "Reusing the target's sparse selection removes the drafter's own cache cost.",
+      "signals": { "hfUpvotes": 31 }
+    },
+    {
+      "id": "openalex:W4400000001",
+      "source": "openalex",
+      "title": "Scheduling Inference Requests Across Heterogeneous Accelerators",
+      "abstract": "",
+      "authors": [],
+      "categories": [],
+      "published": "2026-11-20",
+      "url": "https://doi.org/10.1145/0000000.0000001",
+      "pdfUrl": null,
+      "importance": 5,
+      "tags": ["scheduling", "llm serving"],
+      "why": "A solid systems study, though the gains are incremental.",
+      "signals": {},
+      "futureField": "clients must ignore this"
+    }
+  ]
+}

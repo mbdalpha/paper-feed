@@ -1,0 +1,188 @@
+# Paper Feed server config. Check it with `paperfeed check-config --config <file>`.
+#
+# On NixOS, write this as services.paperfeed.settings instead: the module renders it to TOML.
+# Unknown keys are errors, so a typo never goes unnoticed.
+
+# The provider topics use unless they set their own. With one provider it may be left out.
+default_provider = "morph"
+
+[server]
+# The name clients show for this server.
+name = "Paper Feed"
+# Where refresh keeps its state: the paper ids each topic published and how often a reply left
+# a paper out. Relative paths are relative to the working directory.
+state_dir = "/var/lib/paperfeed"
+# The catalog, served as static files. Defaults to <state_dir>/public. Point nginx or
+# `paperfeed serve` at it: it holds v1/index.json and v1/topics/<topic>/<date>.json, where v1 is
+# a symlink to the live generation under .generations/. Serve no path that starts with a dot.
+# public_dir = "/var/lib/paperfeed/public"
+# Where `paperfeed serve` listens. Default "127.0.0.1:8080".
+listen = "127.0.0.1:8080"
+# Days of day files the index lists for each topic. A day file that leaves the index, or belongs
+# to a topic removed from this config, stays downloadable one more day for readers of the old index.
+# Default 30.
+retention_days = 30
+
+# The least time between two requests to one source's API, across every topic and every retry.
+# arXiv is always paced 3 seconds apart, as it asks.
+[pacing]
+# OpenAlex allows 10 requests a second without a key and 30 with one, but only one a second for
+# a search with more than 5 AND/OR/NOT operators or a filter with more than 10 |-joined topic or
+# concept ids. Such queries stay at least 1 second apart whatever this says. Default "1s".
+openalex = "1s"
+# api.biorxiv.org, which serves both biorxiv and medrxiv sources. Default "1s".
+biorxiv = "1s"
+
+# LLM providers. A key is never written here: api_key_file names a file that holds it.
+# Environment variables in the path are expanded, so under systemd
+# "$CREDENTIALS_DIRECTORY/<name>" reads the credential the NixOS module loads as <name>.
+#
+# type = "openai" speaks the OpenAI chat completions API, at <base_url>/chat/completions. That
+# covers Morph, OpenAI, OpenRouter, vLLM and Ollama.
+[providers.morph]
+type = "openai"
+base_url = "https://api.morphllm.com/v1"
+model = "morph-dsv41flash"
+# Optional for openai providers: a local Ollama or vLLM needs no key.
+api_key_file = "$CREDENTIALS_DIRECTORY/morph"
+# Requests in flight at once, across every topic that uses this provider. Default 4.
+max_concurrency = 4
+# How long one try of a request may take. Failed tries are retried with backoff. Default "150s".
+timeout = "150s"
+# Optional. Sent as max_tokens when set.
+# max_tokens = 8192
+# Extra fields for the request body, sent as they are.
+[providers.morph.params]
+temperature = 0.2
+
+# A local model through Ollama's OpenAI-compatible endpoint, with no key.
+# [providers.local]
+# type = "openai"
+# base_url = "http://127.0.0.1:11434/v1"
+# model = "qwen3:8b"
+# max_concurrency = 1
+# timeout = "10m"
+
+# type = "anthropic" speaks the Anthropic Messages API (POST <base_url>/v1/messages, API
+# version 2026-10-21). That API version rejects temperature, top_p and top_k, so leave them out
+# of params.
+# [providers.claude]
+# type = "anthropic"
+# model = "claude-opus-5-5"
+# api_key_file = "$CREDENTIALS_DIRECTORY/anthropic"
+# Default "https://api.anthropic.com".
+# base_url = "https://api.anthropic.com"
+# Default 16000.
+# max_tokens = 16000
+# [providers.claude.params]
+# output_config = { effort = "low" }
+
+# Topics. A reader picks topics in the app and downloads only those. Each topic runs on its own:
+# one that fails keeps its days in the index as they were, and the others still publish.
+#
+# id           matches ^[a-z0-9][a-z0-9-]{0,63}$ and never changes, since clients store it.
+# name         is what the app shows.
+# description  is what the LLM rates papers against. Say what the topic covers and what makes
+#              a paper matter to its readers.
+# max_per_day  caps the papers rated per day. Default 60.
+# max_llm_requests_per_day
+#              caps the LLM requests the topic sends per UTC day, counting every screening and
+#              rating request and every retry. Each request is counted in state_dir before it is
+#              sent, so a crash or a second run the same day cannot spend it again. A normal day
+#              with max_per_day = 60 takes about 8. Default 50.
+# provider     overrides default_provider.
+# keywords     prefilter candidates: only papers whose title or abstract mentions one are rated,
+#              most mentions first. Matching is case-insensitive and on substrings, so
+#              "interpretab" matches "interpretable" and "interpretability".
+# screening    how candidates are cut down to max_per_day: "keywords", "llm" (one cheap pass over
+#              the titles of at most the 1000 newest candidates, 200 titles per request) or
+#              "none" (newest first). Default "keywords" when keywords are set, else "llm". A
+#              screening reply that holds no list of picks fails its request; an empty list
+#              picks nothing.
+
+[[topics]]
+id = "ai-safety"
+name = "AI safety"
+description = """
+Alignment, interpretability, evaluations and dangerous-capability evals, jailbreaks and
+red-teaming, reward hacking, deception, scalable oversight and AI control for large AI models.
+A paper matters when it has a clear new idea or a surprising empirical result with careful
+experiments, rather than an incremental benchmark gain."""
+max_per_day = 60
+max_llm_requests_per_day = 50
+keywords = [
+  "alignment", "interpretab", "mechanistic", "sparse autoencoder", "jailbreak", "red team",
+  "red-team", "reward hacking", "deceptive", "deception", "sandbag", "oversight", "ai control",
+  "safety", "misalignment", "evaluation awareness", "dangerous capabilit", "steering", "refusal",
+  "backdoor", "sycophan",
+]
+
+# Every source takes base_url, which replaces its API endpoint, such as a mock in tests.
+#
+# arxiv: categories, an optional query in arXiv search syntax (ANDed with the categories), and
+# lookback_days (default 5). Papers are filtered by submission date on arXiv's side and fetched
+# in pages 3 seconds apart, as arXiv asks.
+[[topics.sources]]
+type = "arxiv"
+categories = ["cs.LG", "cs.CL", "cs.AI", "cs.CR"]
+lookback_days = 5
+# query = 'abs:"language model"'
+
+# huggingface-daily: the latest Hugging Face daily papers. They are arXiv papers, so they merge
+# with the arxiv source's copy and add their upvotes as the hfUpvotes signal.
+[[topics.sources]]
+type = "huggingface-daily"
+
+[[topics]]
+id = "ml-systems"
+name = "ML systems"
+description = """
+Training and inference efficiency for large models. Inference: serving systems, speculative
+decoding, KV-cache management, quantization, sparsity and mixture-of-experts routing,
+long-context efficiency, kernels and hardware. Training: pretraining, scaling laws, optimizers,
+data curation, distributed and efficient training, and RL and post-training of LLMs. A paper
+matters when it has a clear new idea or a surprising empirical result with careful experiments,
+rather than an incremental benchmark gain."""
+max_per_day = 60
+screening = "llm"
+
+[[topics.sources]]
+type = "arxiv"
+categories = ["cs.LG", "cs.CL", "cs.DC", "cs.AR"]
+
+[[topics.sources]]
+type = "huggingface-daily"
+
+# Topics are not limited to AI: any field with a preprint server or journals in OpenAlex works.
+[[topics]]
+id = "neuroscience"
+name = "Neuroscience"
+description = """
+New findings in systems, cognitive and computational neuroscience: neural circuits, learning and
+memory, sleep, perception and decision making, and methods for recording and modelling brain
+activity."""
+max_per_day = 40
+
+# biorxiv and medrxiv: categories as the preprint server names them, such as "neuroscience" or
+# "cell biology" (all categories when left out), and lookback_days (default 5). Only first
+# versions are taken, since a revision of an old preprint is not a new paper.
+[[topics.sources]]
+type = "biorxiv"
+categories = ["neuroscience"]
+
+# openalex: journal articles in any field. Set search (full-text search), filter (OpenAlex filter
+# syntax) or both. Only open-access works are fetched unless open_access = false. lookback_days
+# (default 5) bounds the publication date. Without an API key OpenAlex serves one page of 100
+# works per query; with api_key_file it serves up to five. mailto is sent only when set here.
+[[topics.sources]]
+type = "openalex"
+filter = "primary_topic.field.id:28,type:article"
+# search = "memory consolidation"
+# open_access = true
+# mailto = "you@example.org"
+# api_key_file = "$CREDENTIALS_DIRECTORY/openalex"
+
+# A medRxiv source looks like this:
+# [[topics.sources]]
+# type = "medrxiv"
+# categories = ["epidemiology"]

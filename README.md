@@ -1,0 +1,13 @@
+# Paper Feed
+
+Paper Feed is a daily paper reader for e-ink Android devices, split into two programs that share
+one contract.
+
+- `server/` collects new papers for the topics its owner configures, rates each one with the LLM
+  provider the owner chooses, and publishes a static catalog. It runs on NixOS through the module
+  in `flake.nix`.
+- `client/` is the Android reader. It downloads the catalog for the topics you pick and ranks
+  papers on the device. Your likes, reading history and ranking never leave it.
+
+See [docs/architecture.md](docs/architecture.md) for the design and
+[docs/catalog-v1.md](docs/catalog-v1.md) for the catalog format.
