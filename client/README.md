@@ -13,9 +13,8 @@ is [`docs/catalog-v1.md`](../docs/catalog-v1.md).
 - Your likes, reading history, learned weights and topic list never leave the device. The ranking
   runs on the device.
 - The server operator can see which topic files your IP address downloads, as for any static
-  website. Over a pairing code, `paperfeed serve` sees each request come from the tunnel on
-  loopback rather than from your IP address. The relay sees both IP addresses but cannot read
-  the requests.
+  website. With a pairing code, `paperfeed serve` receives requests from the local tunnel
+  without the reader's IP address. The relay sees both IP addresses but cannot read the requests.
 - A pairing code is the only key to its catalog. The app keeps it in its private storage, which
   Android backup leaves out, and hides it in Settings. It goes into no URL, header, error or log.
   Each refresh, and each **Load topics**, opens one Tailcat tunnel inside the app, with no VPN,
