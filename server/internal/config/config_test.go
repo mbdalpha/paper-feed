@@ -3,6 +3,9 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -10,8 +13,10 @@ import (
 	"github.com/mbdalpha/paper-feed/server/internal/config"
 )
 
+const example = "../../example-config.toml"
+
 func TestTheExampleConfigLoadsWithItsDefaults(t *testing.T) {
-	cfg, err := config.Load("../../example-config.toml")
+	cfg, err := config.Load(example)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,4 +154,79 @@ func TestADuplicateTopicIsRejected(t *testing.T) {
 	if _, err := config.Load(write(t, minimal+topic)); err == nil || !strings.Contains(err.Error(), "twice") {
 		t.Errorf("err = %v", err)
 	}
+}
+
+// TestTheExampleConfigStatesTheDefaultsLoadFillsIn checks every "Default X" in the example config:
+// the line after it sets its key to X, and leaving out that line, unless it is commented out,
+// loads the same config.
+func TestTheExampleConfigStatesTheDefaultsLoadFillsIn(t *testing.T) {
+	raw, err := os.ReadFile(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := config.Load(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stated := regexp.MustCompile(`Default ("[^"]*"|[^\s,.]+)`)
+	setting := regexp.MustCompile(`^(# )?(\w+) = (.+)$`)
+	lines := strings.Split(string(raw), "\n")
+	found := 0
+	for i, line := range lines[:len(lines)-1] {
+		d := stated.FindStringSubmatch(line)
+		if d == nil {
+			continue
+		}
+		found++
+		s := setting.FindStringSubmatch(lines[i+1])
+		switch {
+		case s == nil:
+			t.Errorf("line %d states a default, and line %d sets no key", i+1, i+2)
+		case s[3] != d[1]:
+			t.Errorf("line %d states the default %s, and line %d sets %s = %s", i+1, d[1], i+2, s[2], s[3])
+		case s[1] == "":
+			without := strings.Join(slices.Delete(slices.Clone(lines), i+1, i+2), "\n")
+			if got, err := config.Load(write(t, without)); err != nil || !reflect.DeepEqual(got, want) {
+				t.Errorf("leaving out %s loads %+v, %v; want %+v", s[2], got, err, want)
+			}
+		}
+	}
+	if found == 0 {
+		t.Fatal("the example config states no default")
+	}
+}
+
+// TestTheExampleConfigShowsEveryKey checks that every key Load reads appears in the example
+// config, set, commented out, or as a table.
+func TestTheExampleConfigShowsEveryKey(t *testing.T) {
+	raw, err := os.ReadFile(example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range keys(reflect.TypeFor[config.Config]()) {
+		if !regexp.MustCompile(`(?m)^(# )?` + key + ` = |[\[.]` + key + `[\].]`).Match(raw) {
+			t.Errorf("example-config.toml does not show %s", key)
+		}
+	}
+}
+
+// keys returns the TOML keys of a config struct and of every table in it.
+func keys(t reflect.Type) []string {
+	var out []string
+	for i := range t.NumField() {
+		f := t.Field(i)
+		key := f.Tag.Get("toml")
+		if key == "" {
+			continue
+		}
+		out = append(out, key)
+		inner := f.Type
+		for inner.Kind() == reflect.Map || inner.Kind() == reflect.Slice || inner.Kind() == reflect.Pointer {
+			inner = inner.Elem()
+		}
+		if inner.Kind() == reflect.Struct {
+			out = append(out, keys(inner)...)
+		}
+	}
+	return out
 }

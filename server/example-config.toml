@@ -12,9 +12,10 @@ name = "Paper Feed"
 # Where refresh keeps its state: the paper ids each topic published and how often a reply left
 # a paper out. Relative paths are relative to the working directory.
 state_dir = "/var/lib/paperfeed"
-# The catalog, served as static files. Defaults to <state_dir>/public. Point nginx or
-# `paperfeed serve` at it: it holds v1/index.json and v1/topics/<topic>/<date>.json, where v1 is
-# a symlink to the live generation under .generations/. Serve no path that starts with a dot.
+# The catalog, served as static files. Point nginx or `paperfeed serve` at it: it holds
+# v1/index.json and v1/topics/<topic>/<date>.json, where v1 is a symlink to the live generation
+# under .generations/. Serve no path that starts with a dot.
+# Default "/var/lib/paperfeed/public", the public folder in state_dir.
 # public_dir = "/var/lib/paperfeed/public"
 # Where `paperfeed serve` listens. Default "127.0.0.1:8080".
 listen = "127.0.0.1:8080"
@@ -79,52 +80,49 @@ temperature = 0.2
 
 # Topics. A reader picks topics in the app and downloads only those. Each topic runs on its own:
 # one that fails keeps its days in the index as they were, and the others still publish.
-#
-# id           matches ^[a-z0-9][a-z0-9-]{0,63}$ and never changes, since clients store it.
-# name         is what the app shows.
-# description  is what the LLM rates papers against. Say what the topic covers and what makes
-#              a paper matter to its readers.
-# max_per_day  caps the papers rated per day. Default 60.
-# max_llm_requests_per_day
-#              caps the LLM requests the topic sends per UTC day, counting every screening and
-#              rating request and every retry. Each request is counted in state_dir before it is
-#              sent, so a crash or a second run the same day cannot spend it again. A normal day
-#              with max_per_day = 60 takes about 8. Default 50.
-# provider     overrides default_provider.
-# keywords     prefilter candidates: only papers whose title or abstract mentions one are rated,
-#              most mentions first. Matching is case-insensitive and on substrings, so
-#              "interpretab" matches "interpretable" and "interpretability".
-# screening    how candidates are cut down to max_per_day: "keywords", "llm" (one cheap pass over
-#              the titles of at most the 1000 newest candidates, 200 titles per request) or
-#              "none" (newest first). Default "keywords" when keywords are set, else "llm". A
-#              screening reply that holds no list of picks fails its request; an empty list
-#              picks nothing.
-
 [[topics]]
+# Matches ^[a-z0-9][a-z0-9-]{0,63}$ and never changes, since clients store it.
 id = "ai-safety"
+# What the app shows.
 name = "AI safety"
+# What the LLM rates papers against. Say what the topic covers and what makes a paper matter to
+# its readers.
 description = """
 Alignment, interpretability, evaluations and dangerous-capability evals, jailbreaks and
 red-teaming, reward hacking, deception, scalable oversight and AI control for large AI models.
 A paper matters when it has a clear new idea or a surprising empirical result with careful
 experiments, rather than an incremental benchmark gain."""
+# The most papers rated per day. Default 60.
 max_per_day = 60
+# The most LLM requests the topic sends per UTC day, counting every screening and rating request
+# and every retry. Each request is counted in state_dir before it is sent, so a crash or a second
+# run the same day cannot spend it again. A normal day with max_per_day = 60 takes about 8.
+# Default 50.
 max_llm_requests_per_day = 50
+# Overrides default_provider.
+# provider = "morph"
+# Only papers whose title or abstract mentions a keyword are rated, most mentions first. Matching
+# is case-insensitive and on substrings, so "interpretab" matches "interpretable".
 keywords = [
   "alignment", "interpretab", "mechanistic", "sparse autoencoder", "jailbreak", "red team",
   "red-team", "reward hacking", "deceptive", "deception", "sandbag", "oversight", "ai control",
   "safety", "misalignment", "evaluation awareness", "dangerous capabilit", "steering", "refusal",
   "backdoor", "sycophan",
 ]
+# How candidates are cut down to max_per_day: "keywords", "llm" (one cheap pass over the titles
+# of at most the 1000 newest candidates, 200 titles per request) or "none" (newest first).
+# Default "keywords" when keywords are set, else "llm".
+screening = "keywords"
 
 # Every source takes base_url, which replaces its API endpoint, such as a mock in tests.
 #
-# arxiv: categories, an optional query in arXiv search syntax (ANDed with the categories), and
-# lookback_days (default 5). Papers are filtered by submission date on arXiv's side and fetched
-# in pages 3 seconds apart, as arXiv asks.
+# arxiv: categories and an optional query in arXiv search syntax (ANDed with the categories).
+# Papers are filtered by submission date on arXiv's side and fetched in pages 3 seconds apart, as
+# arXiv asks.
 [[topics.sources]]
 type = "arxiv"
 categories = ["cs.LG", "cs.CL", "cs.AI", "cs.CR"]
+# How many days back arxiv, biorxiv, medrxiv and openalex sources look. Default 5.
 lookback_days = 5
 # query = 'abs:"language model"'
 
@@ -164,7 +162,7 @@ activity."""
 max_per_day = 40
 
 # biorxiv and medrxiv: categories as the preprint server names them, such as "neuroscience" or
-# "cell biology" (all categories when left out), and lookback_days (default 5). Only first
+# "cell biology" (all categories when left out), and lookback_days. Only first
 # versions are taken, since a revision of an old preprint is not a new paper.
 [[topics.sources]]
 type = "biorxiv"
@@ -172,7 +170,7 @@ categories = ["neuroscience"]
 
 # openalex: journal articles in any field. Set search (full-text search), filter (OpenAlex filter
 # syntax) or both. Only open-access works are fetched unless open_access = false. lookback_days
-# (default 5) bounds the publication date. Without an API key OpenAlex serves one page of 100
+# bounds the publication date. Without an API key OpenAlex serves one page of 100
 # works per query; with api_key_file it serves up to five. mailto is sent only when set here.
 [[topics.sources]]
 type = "openalex"
