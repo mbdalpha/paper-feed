@@ -51,26 +51,3 @@ Back, Like, Crop and **Open in…**, which hands the PDF to another reader such 
 The ranking follows the idea behind [xikipedia](https://github.com/rebane2001/xikipedia) by
 rebane2001: engagement feeds weights on each item's categories, and the next item mixes the best
 score, a weighted pick and random exploration. No xikipedia code is used.
-
-## Build
-
-Run `./gradlew testDebugUnitTest assembleRelease` in this folder with JDK 17, the Android SDK and
-the NDK version that `app/build.gradle.kts` names, and Go on the `PATH` to build the Tailcat
-tunnel in [`tunnel`](tunnel). Run the tunnel's own tests with `go test ./...` in `tunnel`.
-`./gradlew connectedDebugAndroidTest` runs the reader, feed screen and refresh tests on a device or
-emulator. CI does not run them.
-
-To try the app against the example catalog on an emulator, serve the examples and enter
-`http://10.0.2.2:8000/` in Settings:
-
-```sh
-python3 -m http.server --directory docs/examples 8000
-```
-
-To publish a release, run the build workflow on `main` by hand with **Publish a signed APK as a
-GitHub release** selected. Start a fresh run for each release. A rerun of an old run uses the
-workflow from its original commit, including the old automatic release step.
-
-The release signing key comes from the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS` and
-`KEY_PASSWORD` repo secrets. They hold the only copy of the key. Replacing it means uninstalling
-the app once.

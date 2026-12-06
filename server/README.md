@@ -180,11 +180,3 @@ topic with no new papers or a full daily quota finishes without contacting the p
 
 Add a `[[topics]]` table with one or more `[[topics.sources]]`.
 [example-config.toml](example-config.toml) shows every key and source type.
-
-## Develop
-
-```sh
-nix develop            # a shell with Go
-cd server && go test ./...
-nix flake check        # Go tests, plus NixOS VM tests that need KVM
-```
