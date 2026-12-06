@@ -243,17 +243,26 @@ func acceptsGzip(acceptEncoding string) bool {
 // Run serves dir on addr until ctx ends. The server's error log is discarded, because even its
 // connection errors name client addresses.
 func Run(ctx context.Context, addr, dir string, ready func(net.Addr)) error {
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
-	}
-	h, err := Handler(dir)
-	if err != nil {
-		return err
-	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
 		return err
 	}
+	return RunOn(ctx, ln, dir, ready)
+}
+
+// RunOn serves dir on ln until ctx ends. It owns and closes ln.
+func RunOn(ctx context.Context, ln net.Listener, dir string, ready func(net.Addr)) error {
+	defer ln.Close()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	h, err := newHandler(dir, maxCacheBytes)
+	if err != nil {
+		return err
+	}
+	defer h.root.Close()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	srv := &http.Server{
 		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
@@ -262,7 +271,9 @@ func Run(ctx context.Context, addr, dir string, ready func(net.Addr)) error {
 		IdleTimeout:       2 * time.Minute,
 		ErrorLog:          log.New(io.Discard, "", 0),
 	}
+	stopped := make(chan struct{})
 	go func() {
+		defer close(stopped)
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -274,5 +285,6 @@ func Run(ctx context.Context, addr, dir string, ready func(net.Addr)) error {
 	if err := srv.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 		return err
 	}
+	<-stopped
 	return nil
 }

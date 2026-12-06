@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 
 	"github.com/mbdalpha/paper-feed/server/internal/catalog"
@@ -48,6 +49,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	configPath := flags.String("config", "", "path to the TOML config")
+	var socketActivation bool
+	if cmd == "serve" {
+		flags.BoolVar(&socketActivation, "socket-activation", false, "serve on a Unix listener from systemd")
+	}
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -86,7 +91,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		ready := func(addr net.Addr) { log.Info("serving", "dir", cfg.Server.PublicDir, "addr", addr.String()) }
-		if err := serve.Run(ctx, cfg.Server.Listen, cfg.Server.PublicDir, ready); err != nil {
+		if err := runServer(ctx, cfg, socketActivation, ready); err != nil {
 			log.Error("serve failed", "err", err)
 			return 1
 		}
@@ -117,6 +122,26 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	return 0
+}
+
+func runServer(ctx context.Context, cfg *config.Config, socketActivation bool, ready func(net.Addr)) error {
+	if !socketActivation {
+		return serve.Run(ctx, cfg.Server.Listen, cfg.Server.PublicDir, ready)
+	}
+	if os.Getenv("LISTEN_PID") != strconv.Itoa(os.Getpid()) || os.Getenv("LISTEN_FDS") != "1" {
+		return fmt.Errorf("socket activation requires one listener from systemd")
+	}
+	fd := os.NewFile(3, "systemd listener")
+	ln, err := net.FileListener(fd)
+	fd.Close()
+	if err != nil {
+		return fmt.Errorf("open systemd listener: %w", err)
+	}
+	if _, ok := ln.(*net.UnixListener); !ok {
+		ln.Close()
+		return fmt.Errorf("socket activation requires a Unix listener")
+	}
+	return serve.RunOn(ctx, ln, cfg.Server.PublicDir, ready)
 }
 
 // logger writes to stderr. Under systemd, the journal adds the time, so the lines leave it out.

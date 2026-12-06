@@ -55,9 +55,9 @@ The client does everything personal:
      validator, and switch `v1` to it in one rename. A topic that failed, or whose days fail the
      validator, keeps its live days that pass it. Healthy topics always publish.
 - **Running.** `paperfeed refresh` runs the pipeline once. `paperfeed serve` serves the catalog
-  directory. On NixOS a systemd timer runs `refresh`. By default `serve` listens on loopback, and
-  Tailcat forwards TCP port 8080 to it, so readers connect with a pairing code. nginx can publish
-  the directory on a domain instead.
+  directory. On NixOS a systemd timer runs `refresh`. By default Tailcat forwards the
+  tunnel's TCP port 8080 to the catalog's Unix socket, so readers connect with a pairing code.
+  nginx can publish the directory on a domain.
 - **State.** All state lives in the state directory as JSON files: what has been published and
   rated per topic, the retry counts and the daily LLM request budget. The published catalog lives
   as generations under `public_dir/.generations/`, with `v1` a symlink to the live one. A replaced

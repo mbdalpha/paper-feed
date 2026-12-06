@@ -59,13 +59,14 @@
       assert "${toString nodes.machine.networking.firewall.allowedTCPPorts}" == "", "the firewall opened a port"
 
       index = '{"schema": 1, "generatedAt": "2026-01-01T00:00:00Z", "name": "Tunnel Feed", "topics": []}'
-      machine.wait_for_unit("paperfeed.service")
+      machine.wait_for_unit("paperfeed-catalog.socket")
       machine.succeed(
           "install -d -o paperfeed -g paperfeed /var/lib/paperfeed/public/v1"
           f" && echo '{index}' | install -o paperfeed -g paperfeed -m 0644 /dev/stdin /var/lib/paperfeed/public/v1/index.json"
       )
+      machine.fail("ss -Htln | grep ':8080'")
+      machine.succeed("systemd-run --unit=other-http -p DynamicUser=yes $(command -v python3) -m http.server 8080 --bind 127.0.0.1")
       machine.wait_for_open_port(8080, "127.0.0.1")
-      machine.fail("ss -Htln | grep -v '127.0.0.1:8080' | grep ':8080'")
 
       with subtest("with no relay to reach, the service says why and makes no key"):
           machine.wait_until_succeeds("journalctl -u paperfeed-tailcat.service | grep -F 'Could not create the Tailcat key'")
@@ -90,7 +91,7 @@
           reply = machine.succeed(f"printf '{request}' | HOME=/root timeout 60 tailcat --key=new --derpmap-url=none {pairing} 8080")
           return pairing, reply
 
-      with subtest("the tunnel serves the catalog"):
+      with subtest("the tunnel serves the catalog while another service owns TCP port 8080"):
           pairing, reply = fetch("/v1/index.json")
           assert reply.startswith("HTTP/1.0 200") or reply.startswith("HTTP/1.1 200"), reply
           assert json.loads(reply.split("\r\n\r\n", 1)[1])["name"] == "Tunnel Feed", reply
