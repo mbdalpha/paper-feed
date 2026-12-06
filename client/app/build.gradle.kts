@@ -9,6 +9,7 @@ val tunnelArchitectures = mapOf(
     "arm64-v8a" to "android/arm64",
     "armeabi-v7a" to "android/arm",
     "x86_64" to "android/amd64",
+    "x86" to "android/386",
 )
 
 android {

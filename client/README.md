@@ -194,7 +194,7 @@ the app once.
 Locally, run `./gradlew testDebugUnitTest assembleRelease` in this folder with JDK 17, the
 Android SDK with NDK 27.1.12297006, and Go on the `PATH`. The `bindTunnel` task builds the
 Tailcat tunnel in [`tunnel`](tunnel) with the Go toolchain and gomobile that its `go.mod` pins,
-for arm64 and arm devices and x86_64 emulators. Run its tests, which carry real WireGuard traffic
+for ARM and x86 devices and emulators. Run its tests, which carry real WireGuard traffic
 over a relay on localhost, with `go test ./...` in `tunnel`. The unit tests read the example catalog in `../docs/examples`. Without the keystore
 variables, the release APK is signed with the debug key. Debug builds install as
 `dev.paperfeed.debug`, next to the release app. `./gradlew connectedDebugAndroidTest` runs the
