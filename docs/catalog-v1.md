@@ -13,8 +13,8 @@ clients store them.
 
 ## Trust
 
-- A server learns which topic files an IP address downloads, as for any static website. Clients
-  send nothing else.
+- A server learns which topic files an IP address downloads, as for any static website, and the
+  app version in the User-Agent. Clients send nothing else.
 - PDFs come straight from the publisher. A client ignores a `pdfUrl` on the catalog's own host
   name, but that is a courtesy, not a guarantee. Another name for the same server, a publisher
   redirect back to it, or a link to another host the operator controls all get through. Readers

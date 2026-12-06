@@ -21,8 +21,8 @@ is [`docs/catalog-v1.md`](../docs/catalog-v1.md).
 
 Download `paper-feed.apk` from a [release](../../../releases) or the `paper-feed-catalog-apk`
 artifact of a successful [main build](../../../actions/workflows/build.yml?query=branch%3Amain).
-Unzip the artifact before opening the APK on the device. Every CI build is signed with the same
-key, so a newer APK installs over the old one and keeps your reading data.
+Unzip the artifact before opening the APK on the device. Every CI build has the same signing key
+and a higher version code, so a newer APK installs over the old one and keeps your reading data.
 
 ## Set up
 
