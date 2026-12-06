@@ -9,5 +9,5 @@ one contract.
 - `client/` is the Android reader. It downloads the catalog for the topics you pick and ranks
   papers on the device. Your likes, reading history and ranking never leave it.
 
-See [docs/architecture.md](docs/architecture.md) for the design and
-[docs/catalog-v1.md](docs/catalog-v1.md) for the catalog format.
+The server does the work that is the same for every reader, and the client does everything
+personal. [docs/catalog-v1.md](docs/catalog-v1.md) is the contract between them.
