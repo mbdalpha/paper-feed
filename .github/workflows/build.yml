@@ -31,6 +31,12 @@ jobs:
       run:
         working-directory: client
     steps:
+      # The APK's versionCode is the run number, which restarts when this file is renamed, and an
+      # APK with a lower versionCode does not install over the current one.
+      - name: Check the workflow keeps its file name
+        working-directory: .
+        run: test "${GITHUB_WORKFLOW_REF%%@*}" = "$GITHUB_REPOSITORY/.github/workflows/build.yml"
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
