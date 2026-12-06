@@ -55,8 +55,9 @@ The client does everything personal:
      validator, and switch `v1` to it in one rename. A topic that failed, or whose days fail the
      validator, keeps its live days that pass it. Healthy topics always publish.
 - **Running.** `paperfeed refresh` runs the pipeline once. `paperfeed serve` serves the catalog
-  directory. On NixOS a systemd timer runs `refresh`, and nginx or `serve` publishes the
-  directory.
+  directory. On NixOS a systemd timer runs `refresh`. By default `serve` listens on loopback, and
+  Tailcat forwards TCP port 8080 to it, so readers connect with a pairing code. nginx can publish
+  the directory on a domain instead.
 - **State.** All state lives in the state directory as JSON files: what has been published and
   rated per topic, the retry counts and the daily LLM request budget. The published catalog lives
   as generations under `public_dir/.generations/`, with `v1` a symlink to the live one. A replaced
@@ -64,8 +65,11 @@ The client does everything personal:
 
 ## Client
 
-- The user enters the server URL and picks topics on first launch. Both can be changed later in
-  Settings.
+- The user pastes the server's Tailcat pairing code, or enters its URL, and picks topics on
+  first launch. Both can be changed later in Settings.
+- With a pairing code, catalog requests go through a Tailcat client that runs inside the app:
+  the Go library in `client/tunnel`, bound with gomobile. A refresh opens one tunnel for all its
+  requests and closes it when the refresh ends. PDFs always come straight from the publisher.
 - A refresh downloads the index and changed day files. It runs as the existing single
   WorkManager job, and a run takes seconds instead of minutes.
 - Ranking, the feed, the reader, the PDF cache and the e-ink UI are unchanged.

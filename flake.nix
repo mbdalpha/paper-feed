@@ -31,6 +31,7 @@
         }
         // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
           vm = pkgs.testers.runNixOSTest ./nix/vm-test.nix;
+          vm-tailcat = pkgs.testers.runNixOSTest ./nix/vm-tailcat.nix;
         }
       );
 

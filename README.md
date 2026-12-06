@@ -5,7 +5,7 @@ one contract.
 
 - `server/` collects new papers for the topics its owner configures, rates each one with the LLM
   provider the owner chooses, and publishes a static catalog. It runs on NixOS through the module
-  in `flake.nix`.
+  in `flake.nix`, and readers reach it with one Tailcat pairing code, or over HTTPS.
 - `client/` is the Android reader. It downloads the catalog for the topics you pick and ranks
   papers on the device. Your likes, reading history and ranking never leave it.
 

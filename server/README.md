@@ -20,7 +20,7 @@ Add the flake as an input and import its module:
 
 ```nix
 {
-  inputs.paper-feed.url = "github:mbdalpha/paper-feed-public";
+  inputs.paper-feed.url = "github:mbdalpha/paper-feed";
 
   outputs = { nixpkgs, paper-feed, ... }: {
     nixosConfigurations.papers = nixpkgs.lib.nixosSystem {
@@ -46,14 +46,6 @@ it as `$CREDENTIALS_DIRECTORY/<name>`. The path can come from agenix or sops-nix
     credentials.morph = config.age.secrets.morph.path;  # or config.sops.secrets.morph.path
     refreshSchedule = "*-*-* 05:00:00 UTC";
 
-    nginx = {
-      enable = true;
-      virtualHost = "papers.example.org";
-      enableACME = true;
-      forceSSL = true;
-    };
-    openFirewall = true;
-
     settings = {
       server.name = "Example Papers";
       default_provider = "morph";
@@ -77,6 +69,61 @@ it as `$CREDENTIALS_DIRECTORY/<name>`. The path can come from agenix or sops-nix
       ];
     };
   };
+}
+```
+
+### Connect a reader with a pairing code
+
+With this configuration, readers reach the catalog through
+[Tailcat](https://github.com/tailscale/tailcat). The server needs no open port, domain or
+certificate, and the reader needs no VPN or account.
+
+1. After applying the NixOS configuration, generate the first catalog and print the pairing code.
+
+	```sh
+	sudo systemctl start paperfeed-refresh
+	sudo cat /run/paperfeed-tailcat/code
+	```
+
+2. Copy the code privately to the reader's device.
+3. In the app, tap **Settings** and paste the code.
+4. Tap **Load topics**, pick topics, and tap **Save**.
+
+The code is a bearer secret. Anyone who has it can read the catalog, so share it only with your
+readers. It holds the server's Tailcat address and the WireGuard pre-shared key of the tunnel,
+which encrypts every request from the app to the server. Requests pass through a relay that
+Tailscale runs, or go direct when both networks allow it. The relay sees both IP addresses and
+how much they send, but cannot read the requests. The tunnel forwards only TCP port 8080, to the
+built-in server on loopback, and offers no shell, file or network access.
+
+The code stays the same across restarts and upgrades, because the service keeps its key in
+`/var/lib/private/paperfeed-tailcat`. To replace the code, for example after it leaked, make a
+new key:
+
+```sh
+sudo systemctl stop paperfeed-tailcat
+sudo rm /var/lib/private/paperfeed-tailcat/server.private.json
+sudo systemctl start paperfeed-tailcat
+```
+
+Then paste the new code on every reader's device. The old code stops working.
+
+### Serve over HTTPS instead
+
+To publish the catalog on a domain, enable nginx. Setting `nginx.enable` or `serve.enable`
+turns Tailcat off unless you set `tailcat.enable = true`:
+
+```nix
+{
+  services.paperfeed = {
+    nginx = {
+      enable = true;
+      virtualHost = "papers.example.org";
+      enableACME = true;
+      forceSSL = true;
+    };
+    openFirewall = true;
+  };
 
   security.acme = {
     acceptTerms = true;
@@ -95,14 +142,21 @@ What the module sets up:
 - State in `/var/lib/paperfeed` and the catalog in `/var/lib/paperfeed/public`, owned by a
   dedicated `paperfeed` user. Both units run with `ProtectSystem=strict`, no capabilities and a
   system call filter.
+- With `tailcat.enable`, the default unless the configuration sets `nginx.enable` or
+  `serve.enable`, `paperfeed-tailcat.service` runs Tailcat 0.8.0 as a dynamic user with its own
+  private state directory. At its first start it creates its key, which needs the network to
+  pick the nearest relay. It writes the pairing code to `/run/paperfeed-tailcat/code`, which only
+  root can read, and sends none of Tailcat's output to the journal, since that output holds the
+  code. It forwards TCP port 8080 to `serve.listen` and starts `paperfeed.service`. The firewall
+  stays closed.
 - With `nginx.enable`, a virtual host rooted at the catalog that logs nothing about a request:
   `access_log off` and `error_log /dev/null`, since every nginx error line about a request names
   the client's address and the path. `enableACME` is the usual option. `forceSSL` redirects plain
   HTTP to HTTPS from the same server block, so plain HTTP is not logged either and the ACME
   challenge still answers on port 80; the module does not pass it to the virtual host's own
   `forceSSL`, whose separate port-80 block would log every request.
-- With `serve.enable`, `paperfeed.service` serves the catalog on `serve.listen` (default
-  `127.0.0.1:8080`), for a reverse proxy you run yourself.
+- With `serve.enable` or `tailcat.enable`, `paperfeed.service` serves the catalog on
+  `serve.listen` (default `127.0.0.1:8080`), for Tailcat or a reverse proxy you run yourself.
 - The system build runs `paperfeed check-config`, so a broken config fails `nixos-rebuild`
   instead of the next refresh.
 
@@ -113,7 +167,7 @@ Build the binary with Go 1.26 or with Nix:
 ```sh
 cd server && go build -o paperfeed ./cmd/paperfeed
 # or
-nix build github:mbdalpha/paper-feed-public#paperfeed
+nix build github:mbdalpha/paper-feed#paperfeed
 ```
 
 Copy `example-config.toml`, set `state_dir`, and point each `api_key_file` at a file only the
@@ -124,6 +178,17 @@ paperfeed check-config --config config.toml
 paperfeed refresh --config config.toml   # once a day, from cron or a systemd timer
 paperfeed serve --config config.toml     # or serve <public_dir> with any static web server
 ```
+
+To connect over Tailcat on another Linux distribution, install Tailcat 0.8.0 or later and
+leave Paper Feed listening on `127.0.0.1:8080`. Run these commands as the account that will
+run Tailcat, so it can keep the same key across restarts. [Tailcat releases](https://github.com/tailscale/tailcat/releases)
+
+```sh
+tailcat genkey --key=paperfeed --fixed-region
+tailcat serve --key=paperfeed 8080:127.0.0.1:8080
+```
+
+Run `genkey` once. Copy the pairing code privately to the reader and paste it into Settings.
 
 A refresh holds a lock in `state_dir`, so overlapping runs cannot interleave. It builds the whole
 catalog anew under `public_dir/.generations/` and, once that passes the validator, switches the
