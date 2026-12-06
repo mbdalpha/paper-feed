@@ -1222,12 +1222,17 @@ func TestAnUpgradedServerKeepsPublishingTheDaysAnEarlierReleaseWrote(t *testing.
 					t.Fatal(err)
 				}
 
+				if len(want.Topics) < 2 {
+					t.Fatal("the snapshot needs a topic that fails and one that publishes")
+				}
 				w := newWorld(t)
 				var topics []string
+				fresh := map[string][]entry{}
 				for i, topic := range want.Topics {
 					cat := "cs.T" + string(rune('A'+i)) // the mock reads letters only
 					w.down[cat] = i == 0                // the first topic fails and keeps its live days
-					w.set(cat, recent(100*(i+1), 2))
+					fresh[topic.ID] = recent(100*(i+1), 2)
+					w.set(cat, fresh[topic.ID])
 					topics = append(topics, w.topic(topic.ID, cat, ""))
 				}
 				r := w.config(t, topics...)
@@ -1240,7 +1245,10 @@ func TestAnUpgradedServerKeepsPublishingTheDaysAnEarlierReleaseWrote(t *testing.
 					t.Fatal(err)
 				}
 
-				r.refresh(t, day.Add(6*time.Hour))
+				failed := want.Topics[0].ID
+				if err := r.refresh(t, day.Add(6*time.Hour)); err == nil || !strings.Contains(err.Error(), "topic "+failed) {
+					t.Fatalf("refresh = %v, want topic %s's injected failure", err, failed)
+				}
 
 				if err := catalog.Validate(os.DirFS(r.public)); err != nil {
 					t.Fatalf("catalog after upgrade: %v", err)
@@ -1264,6 +1272,16 @@ func TestAnUpgradedServerKeepsPublishingTheDaysAnEarlierReleaseWrote(t *testing.
 							if !slices.Contains(kept, id) {
 								t.Errorf("%s %s lost %s after the upgrade", topic.ID, d.Date, id)
 							}
+						}
+					}
+					// A healthy topic shows the refresh published a new generation.
+					if topic.ID == failed {
+						continue
+					}
+					today := ids(r.day(t, topic.ID, day.Format(time.DateOnly)).Papers)
+					for _, e := range fresh[topic.ID] {
+						if !slices.Contains(today, "arxiv:"+e.id) {
+							t.Errorf("%s did not publish its new paper %s", topic.ID, e.id)
 						}
 					}
 				}
