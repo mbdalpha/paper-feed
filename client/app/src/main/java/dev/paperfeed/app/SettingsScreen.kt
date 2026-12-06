@@ -33,6 +33,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import dev.paperfeed.Catalog
 import dev.paperfeed.CatalogIndex
@@ -50,9 +52,10 @@ private sealed interface TopicList {
 }
 
 /**
- * The server's address and the topics to download from it. Loading the topic list is a GET of
- * the server's index, the same request a refresh makes. Topics show a page at a time, as many as
- * fit, and none is picked until the user picks it.
+ * The server, as the pairing code its Tailcat prints or a web address, and the topics to
+ * download from it. The field hides a pairing code, which grants access to the catalog. Loading
+ * the topic list is a GET of the server's index, the same request a refresh makes. Topics show a
+ * page at a time, as many as fit, and none is picked until the user picks it.
  */
 @Composable
 fun SettingsScreen(
@@ -66,7 +69,8 @@ fun SettingsScreen(
     var picked by remember { mutableStateOf(subscription?.topics.orEmpty()) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val server = Catalog.serverUrl(address)
+    val server = Catalog.server(address)
+    val pairing = server != null && Catalog.isPairingCode(server)
 
     /** Loads the topic list, and closes the keyboard so the list gets the whole screen. */
     fun load() {
@@ -92,25 +96,32 @@ fun SettingsScreen(
             Text("Settings", style = Ink.heading)
         }
         Spacer(Modifier.height(8.dp))
-        Text("Server address", style = Ink.label)
+        Text("Pairing code or server address", style = Ink.label)
         BasicTextField(
             value = address,
             onValueChange = { address = it },
             textStyle = Ink.body,
             singleLine = true,
             cursorBrush = SolidColor(Ink.black),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+            visualTransformation = if (pairing) PasswordVisualTransformation() else VisualTransformation.None,
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                keyboardType = if (pairing) KeyboardType.Password else KeyboardType.Uri,
+                imeAction = ImeAction.Go,
+            ),
             keyboardActions = KeyboardActions(onGo = { load() }),
             modifier = Modifier.fillMaxWidth().border(2.dp, Ink.black).padding(10.dp),
             decorationBox = { field ->
                 Box {
-                    if (address.isEmpty()) Text("papers.example.org", style = Ink.body, color = Ink.disabled)
+                    if (address.isEmpty()) Text("Pairing code or papers.example.org", style = Ink.body, color = Ink.disabled)
                     field()
                 }
             },
         )
         when {
-            address.isNotBlank() && server == null -> Text("Enter a web address, such as https://papers.example.org.", style = Ink.small)
+            address.isNotBlank() && server == null ->
+                Text("Paste the pairing code from your server, or enter a web address such as https://papers.example.org.", style = Ink.small)
+            pairing -> Text("Pairing code, hidden. Paper Feed reaches your server through Tailcat, encrypted end to end.", style = Ink.small)
             server?.startsWith("http://") == true ->
                 Text("This address uses http://, so anyone on the network can see which topics you download.", style = Ink.small)
         }
@@ -120,7 +131,7 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(8.dp))
         when (val current = list) {
-            TopicList.Idle -> Text("Enter your Paper Feed server's address and tap Load topics.", style = Ink.body)
+            TopicList.Idle -> Text("Paste your Paper Feed server's pairing code, or enter its address, and tap Load topics.", style = Ink.body)
             TopicList.Loading -> Text("Loading topics…", style = Ink.body)
             is TopicList.Failed -> Text(current.message, style = Ink.body)
             is TopicList.Loaded -> TopicPicker(

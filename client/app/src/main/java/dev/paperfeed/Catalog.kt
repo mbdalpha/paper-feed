@@ -45,12 +45,28 @@ object Catalog {
     private val PAPER_ID = Regex("^[a-z0-9][a-z0-9-]*:\\S+$")
     private val SHA256 = Regex("^[0-9a-f]{64}$")
     private val V1_SUFFIXES = listOf("/v1/index.json", "/v1")
+    private val PAIRING_CODE = Regex("^tc[A-Za-z0-9_-]{64,}$")
     private const val MAX_TAGS = 8
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    const val TUNNEL_BASE = "http://paper-feed.invalid/"
 
     fun indexUrl(server: String) = "${server}v1/index.json"
 
     fun dayUrl(server: String, day: CatalogDay) = "${server}v1/${day.path}"
+
+    /**
+     * Whether a saved [server] is a Tailcat pairing code rather than a web address: `tc` and
+     * base64url, longer than a host name label can be.
+     */
+    fun isPairingCode(server: String) = PAIRING_CODE.matches(server)
+
+    /**
+     * Reads what the user typed as their server: a Tailcat pairing code, kept exactly as it is
+     * apart from surrounding spaces, since it is case-sensitive, or else a web address as
+     * [serverUrl] reads it. Returns null when it is neither.
+     */
+    fun server(input: String): String? = input.trim().takeIf(::isPairingCode) ?: serverUrl(input)
 
     /**
      * Reads what the user typed as a server's base URL: http or https, a port from 1 to 65535 if
@@ -79,8 +95,9 @@ object Catalog {
 
     /**
      * Checks [bytes] against [day]'s hash and reads its papers. A PDF link on the host name of the
-     * catalog [server], in any case and with or without a final dot, counts as none, so a catalog
-     * cannot by mistake send the reader's PDF requests to itself. Every other link is trusted.
+     * catalog's base URL [server], in any case and with or without a final dot, counts as none, so
+     * a catalog cannot by mistake send the reader's PDF requests to itself. Every other link is
+     * trusted.
      */
     fun parseDayFile(bytes: ByteArray, day: CatalogDay, server: String): DayFile {
         if (sha256(bytes) != day.sha256) throw ChecksumException("it does not match the checksum in the topic list")

@@ -5,12 +5,18 @@ plugins {
 }
 
 val keystorePath = providers.environmentVariable("KEYSTORE_PATH").orNull
+val tunnelArchitectures = mapOf(
+    "arm64-v8a" to "android/arm64",
+    "armeabi-v7a" to "android/arm",
+    "x86_64" to "android/amd64",
+)
 
 android {
     namespace = "dev.paperfeed"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
+    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         applicationId = "dev.paperfeed"
@@ -19,7 +25,12 @@ android {
         versionCode = providers.environmentVariable("GITHUB_RUN_NUMBER").orElse("1").get().toInt()
         versionName = "1.0.$versionCode"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk { abiFilters += tunnelArchitectures.keys }
     }
+
+    // The tunnel's Go library is about 20 MB per ABI. Compressed, the APK is a third the size, and
+    // a device extracts only its own ABI's copy.
+    packaging { jniLibs { useLegacyPackaging = true } }
 
     signingConfigs {
         if (keystorePath != null) {
@@ -63,7 +74,25 @@ android {
     }
 }
 
+val tunnelAar = layout.buildDirectory.file("tunnel/tunnel.aar")
+val bindTunnel by tasks.registering(Exec::class) {
+    val module = rootProject.file("tunnel")
+    val sdk = androidComponents.sdkComponents.sdkDirectory
+    val ndk = androidComponents.sdkComponents.ndkDirectory
+    val targets = tunnelArchitectures.values.joinToString(",")
+    inputs.files(fileTree(module) { include("*.go", "go.mod", "go.sum", "bind.sh") })
+    inputs.property("targets", targets)
+    outputs.file(tunnelAar)
+    commandLine("sh", module.resolve("bind.sh").path, tunnelAar.get().asFile.path, targets)
+    doFirst {
+        environment("ANDROID_HOME", sdk.get().asFile.path)
+        environment("ANDROID_NDK_HOME", ndk.get().asFile.path)
+        environment("JAVA_HOME", System.getProperty("java.home"))
+    }
+}
+
 dependencies {
+    implementation(files(tunnelAar).builtBy(bindTunnel))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)
     implementation(libs.activity.compose)

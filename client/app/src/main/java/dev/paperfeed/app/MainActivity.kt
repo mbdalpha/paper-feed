@@ -35,9 +35,11 @@ import dev.paperfeed.Feed
 import dev.paperfeed.Paper
 import dev.paperfeed.Setup
 import dev.paperfeed.Store
+import dev.paperfeed.TailcatHttp
 import dev.paperfeed.UrlHttp
 import dev.paperfeed.UserState
 import dev.paperfeed.retrying
+import dev.paperfeed.withCatalogHttp
 import java.io.IOException
 import java.time.Instant
 import java.time.LocalDate
@@ -229,8 +231,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** Downloads the index of [server], through a Tailcat session of its own when [server] is a pairing code. */
     private suspend fun loadIndex(server: String): CatalogIndex {
-        val bytes = retrying(CatalogSync.RETRY, Random) { UrlHttp.get(Catalog.indexUrl(server)) }
+        val bytes = withContext(Dispatchers.IO) {
+            withCatalogHttp(server, UrlHttp, ::TailcatHttp) { base, http -> retrying(CatalogSync.RETRY, Random) { http.get(Catalog.indexUrl(base)) } }
+        }
         return withContext(Dispatchers.Default) { Catalog.parseIndex(bytes) }
     }
 

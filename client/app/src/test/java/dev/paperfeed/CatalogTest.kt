@@ -219,6 +219,16 @@ class CatalogTest {
     }
 
     @Test
+    fun `keeps a pasted pairing code exactly, and reads anything else as a web address`() {
+        val code = "tc" + "Kq7_x-Zb".repeat(16)
+
+        assertEquals(code, Catalog.server(" $code\n"))
+        assertEquals("https://papers.example.org/", Catalog.server(" papers.example.org "))
+        assertEquals("https://tcexample.org/", Catalog.server("tcexample.org"))
+        assertNull(Catalog.server("$code!"))
+    }
+
+    @Test
     fun `strips only a trailing v1 folder or index from a server address, and checks its port`() {
         val read = mapOf(
             "https://example.org/v1/" to "https://example.org/",
