@@ -24,6 +24,11 @@ artifact of a successful [main build](../../../actions/workflows/build.yml?query
 Unzip the artifact before opening the APK on the device. Every CI build has the same signing key
 and a higher version code, so a newer APK installs over the old one and keeps your reading data.
 
+To publish a release, run the build workflow on `main` by hand with **Publish a signed APK as a
+GitHub release** selected. Start a fresh run each time, since rerunning an old run uses that run's
+workflow. The signing key exists only in the `KEYSTORE_*` and `KEY_*` repo secrets; replacing it
+means every reader uninstalls the app once.
+
 ## Set up
 
 Pairing codes require a build with Tailcat support. Release v17 accepts only web addresses.

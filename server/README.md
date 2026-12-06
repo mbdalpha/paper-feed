@@ -136,6 +136,7 @@ service user can read. Then:
 ```sh
 paperfeed check-config --config config.toml
 paperfeed refresh --config config.toml   # once a day, from cron or a systemd timer
+paperfeed validate --config config.toml  # or validate <dir>: checks a catalog before you serve it
 paperfeed serve --config config.toml     # or serve <public_dir> with any static web server
 ```
 
