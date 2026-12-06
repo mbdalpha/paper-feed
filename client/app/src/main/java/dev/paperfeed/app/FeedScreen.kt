@@ -102,7 +102,7 @@ fun FeedScreen(
                 when (setup) {
                     Setup.NO_SERVER -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("Set up your server", style = Ink.heading)
-                        Text("Tap Settings, enter the address of your Paper Feed server and pick your topics.", style = Ink.body)
+                        Text("Tap Settings, paste your Paper Feed server's pairing code or enter its address, and pick your topics.", style = Ink.body)
                     }
                     Setup.NO_TOPICS -> Text("Pick your topics in Settings.", style = Ink.body)
                     Setup.READY -> Text(if (library.papers.isEmpty()) "No papers yet. Tap Refresh." else "No more papers. Refresh tomorrow.", style = Ink.body)

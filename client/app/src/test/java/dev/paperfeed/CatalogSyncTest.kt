@@ -140,6 +140,44 @@ class CatalogSyncTest {
     }
 
     @Test
+    fun `a pairing code syncs through one Tailcat session that closes after the pass, and keeps the publisher's PDF links`() = runTest {
+        val web = Server()
+        val tunnel = Server().apply { files.clear(); files += exampleFiles(Catalog.TUNNEL_BASE) }
+        val opened = mutableListOf<String>()
+        var open = 0
+        val store = store().apply { updateUser { it.copy(subscription = it.subscription!!.copy(server = CODE)) } }
+
+        val outcome = CatalogSync(store, web.http, now = { 1L }, random = Random(1)) { code ->
+            opened += code
+            open++
+            object : TunnelHttp {
+                override suspend fun get(url: String) = tunnel.http.get(url)
+                override fun close() { open-- }
+            }
+        }.run()
+
+        assertEquals(Outcome.COMPLETE, outcome)
+        assertEquals(listOf(CODE), opened)
+        assertEquals(0, open)
+        assertEquals(emptyList<String>(), web.requests)
+        assertEquals(listOf("${Catalog.TUNNEL_BASE}v1/index.json", "${Catalog.TUNNEL_BASE}v1/topics/ai-safety/2026-11-29.json", "${Catalog.TUNNEL_BASE}v1/topics/ml-systems/2026-11-29.json"), tunnel.requests)
+        assertEquals("https://arxiv.org/pdf/2611.34776", store.library.value.papers.getValue("arxiv:2611.34776").pdfUrl)
+        assertEquals(Subscription(CODE, setOf("ai-safety", "ml-systems")), store.library.value.syncedSubscription)
+    }
+
+    @Test
+    fun `a pairing code the tunnel cannot open fails the pass with why, and asks nothing`() = runTest {
+        val web = Server()
+        val store = store().apply { updateUser { it.copy(subscription = it.subscription!!.copy(server = CODE)) } }
+
+        val outcome = CatalogSync(store, web.http, now = { 1L }, random = Random(1)) { throw IOException("this pairing code has no pre-shared key") }.run()
+
+        assertEquals(Outcome.RETRY, outcome)
+        assertEquals("Partial refresh, will retry. Connecting to the server failed: this pairing code has no pre-shared key.", store.error())
+        assertEquals(emptyList<String>(), web.requests)
+    }
+
+    @Test
     fun `downloads only the topics the user subscribes to`() = runTest {
         val server = Server()
         val store = store(topics = setOf("ai-safety"))
@@ -608,5 +646,6 @@ class CatalogSyncTest {
     private companion object {
         const val BASE = "https://catalog.test/"
         const val INDEX = "${BASE}v1/index.json"
+        val CODE = "tc" + "Kq7_x-Zb".repeat(16)
     }
 }

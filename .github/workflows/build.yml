@@ -40,6 +40,18 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: client/tunnel/go.mod
+          cache-dependency-path: client/tunnel/go.sum
+
+      - name: Install the NDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;27.1.12297006"'
+
+      - name: Tunnel tests
+        working-directory: client/tunnel
+        run: go test ./...
+
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
 

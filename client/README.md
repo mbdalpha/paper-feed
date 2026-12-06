@@ -13,7 +13,13 @@ is [`docs/catalog-v1.md`](../docs/catalog-v1.md).
 - Your likes, reading history, learned weights and topic list never leave the device. The ranking
   runs on the device.
 - The server operator can see which topic files your IP address downloads, as for any static
-  website.
+  website. With a pairing code, `paperfeed serve` receives requests from the local tunnel
+  without the reader's IP address. The relay sees both IP addresses but cannot read the requests.
+- A pairing code is the only key to its catalog. The app keeps it in its private storage, which
+  Android backup leaves out, and hides it in Settings. It goes into no URL, header, error or log.
+  Each refresh, and each **Load topics**, opens one Tailcat tunnel inside the app, with no VPN,
+  and closes it afterwards. To reach the relay, the app downloads Tailcat's public relay list
+  from `tailcat.dev`.
 - PDFs and web pages come straight from the links in the catalog, which point at the publisher,
   not at the server. The app trusts those links, so use a server you run or trust. To catch a
   catalog that by mistake links PDFs to itself, the app ignores a PDF link on the server's own host
@@ -22,7 +28,7 @@ is [`docs/catalog-v1.md`](../docs/catalog-v1.md).
   server, a publisher link that redirects to it, or a link saved before the check still gets
   through.
 - Requests for catalog files follow no redirect, so they reach only the catalog paths on your
-  server.
+  server. PDFs never go through the tunnel.
 - The APK holds no API key or other secret.
 
 ## Install
@@ -34,13 +40,20 @@ version codes, so a newer CI APK installs over the old one and keeps your readin
 
 ## Set up
 
-1. Tap **Settings** on the feed.
-2. Enter your server's address, such as `papers.example.org`. An address without `http://` or
-   `https://` uses `https://`. The app warns you when the address uses `http://`, since anyone on
-   the network can then see which topics you download.
-3. Tap **Load topics**. The app downloads the server's topic list.
-4. Tap each topic you want to read, and tap **Save**. Nothing is downloaded until you pick a
+Pairing codes require a build with Tailcat support. Release v17 accepts web addresses.
+
+1. On the server, print its pairing code with `sudo cat /run/paperfeed-tailcat/code`, and copy
+   the code to the device.
+2. Tap **Settings** on the feed.
+3. Paste the pairing code. The app hides it.
+4. Tap **Load topics**. The app downloads the server's topic list through Tailcat.
+5. Tap each topic you want to read, and tap **Save**. Nothing is downloaded until you pick a
    topic.
+
+A server that publishes its catalog on the web takes its address in step 3 instead, such as
+`papers.example.org`. An address without `http://` or `https://` uses `https://`. The app warns
+you when the address uses `http://`, since anyone on the network can then see which topics you
+download.
 
 Saving starts a refresh. Until a server is set, the feed says "Set up your server".
 
@@ -177,8 +190,11 @@ The release signing key comes from the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `
 `KEY_PASSWORD` repo secrets. They hold the only copy of the key. Replacing it means uninstalling
 the app once.
 
-Locally, run `./gradlew testDebugUnitTest assembleRelease` in this folder with JDK 17 and the
-Android SDK. The unit tests read the example catalog in `../docs/examples`. Without the keystore
+Locally, run `./gradlew testDebugUnitTest assembleRelease` in this folder with JDK 17, the
+Android SDK with NDK 27.1.12297006, and Go on the `PATH`. The `bindTunnel` task builds the
+Tailcat tunnel in [`tunnel`](tunnel) with the Go toolchain and gomobile that its `go.mod` pins,
+for ARM and x86 devices and emulators. Run its tests, which carry real WireGuard traffic
+over a relay on localhost, with `go test ./...` in `tunnel`. The unit tests read the example catalog in `../docs/examples`. Without the keystore
 variables, the release APK is signed with the debug key. Debug builds install as
 `dev.paperfeed.debug`, next to the release app. `./gradlew connectedDebugAndroidTest` runs the
 reader, feed screen and refresh tests on a device or emulator. CI does not run them.

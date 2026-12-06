@@ -23,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.geometry.Offset
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.paperfeed.Catalog
 import java.io.File
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -32,10 +33,11 @@ import org.junit.Test
 
 /**
  * The whole app against a real catalog server: set the server in Settings, pick every topic,
- * read the feed, and open an arXiv paper in the reader. It runs only when given a server, as in
- * `am instrument -e catalogServer http://10.0.2.2:8000/ -e likedTitle DFly2 …`, and saves a
- * screenshot of each step to the app's external files folder. With `likedTitle`, it also checks
- * that a paper liked before the update is still in Liked.
+ * read the feed, and open an arXiv paper in the reader. It runs only when given a server's
+ * address or Tailcat pairing code, as in `am instrument -e catalogServer http://10.0.2.2:8000/
+ * -e likedTitle DFly2 …`, and saves a screenshot of each step to the app's external files
+ * folder. With `likedTitle`, it also checks that a paper liked before the update is still in
+ * Liked.
  */
 class CatalogEndToEndTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -67,7 +69,7 @@ class CatalogEndToEndTest {
     @Test
     fun setUpTheServerPickEveryTopicAndRead() {
         val server = args.getString("catalogServer")
-        assumeTrue("pass -e catalogServer <base URL>", server != null)
+        assumeTrue("pass -e catalogServer <base URL or pairing code>", server != null)
         waitFor("Settings")
         shot("mono-1-feed-after-update")
         args.getString("likedTitle")?.let { title ->
@@ -79,7 +81,7 @@ class CatalogEndToEndTest {
 
         button("Settings").performClick()
         compose.onNode(hasSetTextAction()).performTextInput(server!!)
-        waitFor("anyone on the network", substring = true)
+        waitFor(if (Catalog.isPairingCode(server.trim())) "Pairing code, hidden" else "anyone on the network", substring = true)
         shot("mono-3-settings")
         button("Load topics").performClick()
         waitFor("AI safety")

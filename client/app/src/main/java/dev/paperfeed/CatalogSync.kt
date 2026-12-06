@@ -27,9 +27,10 @@ enum class Outcome { COMPLETE, RETRY, PARTIAL, FAILED }
  */
 class CatalogSync(
     private val store: Store,
-    private val http: Http,
+    private val web: Http,
     private val now: () -> Long = System::currentTimeMillis,
     private val random: Random = Random.Default,
+    private val openTunnel: (code: String) -> TunnelHttp = ::TailcatHttp,
 ) {
     /**
      * A [NOTE] only informs the user. [STALE] means a day file the index listed was gone or had
@@ -88,8 +89,21 @@ class CatalogSync(
 
     private suspend fun download(subscription: Subscription, pending: Pending, problems: MutableList<Problem>, report: suspend (String) -> Unit) {
         report("Downloading the topic list…")
+        attempt("Connecting to the server", problems) {
+            withCatalogHttp(subscription.server, web, openTunnel) { base, http -> download(subscription, base, http, pending, problems, report) }
+        }
+    }
+
+    private suspend fun download(
+        subscription: Subscription,
+        base: String,
+        http: Http,
+        pending: Pending,
+        problems: MutableList<Problem>,
+        report: suspend (String) -> Unit,
+    ) {
         val index = attempt("Downloading the topic list", problems) {
-            Catalog.parseIndex(retrying(RETRY, random) { http.get(Catalog.indexUrl(subscription.server)) })
+            Catalog.parseIndex(retrying(RETRY, random) { http.get(Catalog.indexUrl(base)) })
         } ?: return
         val topics = index.topics.filter { it.id in subscription.topics }
         val gone = subscription.topics - topics.map { it.id }.toSet()
@@ -103,7 +117,7 @@ class CatalogSync(
         missing.forEachIndexed { i, day ->
             report("Downloading day file ${i + 1} of ${missing.size}…")
             pending.downloaded[day] = attempt("${names[day.topic]}: day ${day.date}", problems, ::dayFileSeverity) {
-                Catalog.parseDayFile(retrying(RETRY, random) { http.get(Catalog.dayUrl(subscription.server, day)) }, day, subscription.server)
+                Catalog.parseDayFile(retrying(RETRY, random) { http.get(Catalog.dayUrl(base, day)) }, day, base)
             } ?: return@forEachIndexed
         }
         changed.forEach { day ->

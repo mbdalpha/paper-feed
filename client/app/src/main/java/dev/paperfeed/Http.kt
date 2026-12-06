@@ -21,12 +21,28 @@ import kotlinx.coroutines.withTimeoutOrNull
 class HttpException(val code: Int, val retryAfterMillis: Long?, body: String) :
     IOException("HTTP $code${if (body.isBlank()) "" else ": ${body.take(200)}"}") {
     val transient: Boolean get() = code == 408 || code == 429 || code >= 500
+
+    companion object {
+        fun of(code: Int, retryAfter: String?, location: String?, body: () -> String) =
+            HttpException(code, parseRetryAfter(retryAfter, System.currentTimeMillis()), if (code in 300..399) "redirects to $location" else body())
+    }
 }
 
 /** A GET-only HTTP client whose calls end their request when the caller is cancelled. */
 fun interface Http {
     suspend fun get(url: String): ByteArray
 }
+
+interface TunnelHttp : Http, AutoCloseable
+
+/**
+ * Runs [block] with the base URL of [server]'s catalog and the [Http] that reaches it. A web
+ * address is its own base and goes through [web]. A Tailcat pairing code gets one session from
+ * [openTunnel] for every request of [block], closed when [block] ends, and the base
+ * [Catalog.TUNNEL_BASE].
+ */
+suspend fun <T> withCatalogHttp(server: String, web: Http, openTunnel: (String) -> TunnelHttp, block: suspend (base: String, http: Http) -> T): T =
+    if (Catalog.isPairingCode(server)) openTunnel(server).use { block(Catalog.TUNNEL_BASE, it) } else block(server, web)
 
 /** How often to retry a transient HTTP failure, how long to wait between tries, and how long one try may take in all. */
 data class RetryPolicy(
@@ -111,12 +127,9 @@ object UrlHttp : Http {
 
     private fun HttpURLConnection.checked(): HttpURLConnection {
         if (responseCode in 200..299) return this
-        val error = if (responseCode in 300..399) {
-            "redirects to ${getHeaderField("Location")}"
-        } else {
+        throw HttpException.of(responseCode, getHeaderField("Retry-After"), getHeaderField("Location")) {
             errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
         }
-        throw HttpException(responseCode, parseRetryAfter(getHeaderField("Retry-After"), System.currentTimeMillis()), error)
     }
 
     private fun HttpURLConnection.readBytes(): ByteArray = inputStream.use { input ->

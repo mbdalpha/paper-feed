@@ -1,5 +1,6 @@
 {
   config,
+  options,
   lib,
   pkgs,
   ...
@@ -10,6 +11,7 @@ let
   toml = pkgs.formats.toml { };
   stateDir = "/var/lib/paperfeed";
   publicDir = "${stateDir}/public";
+  catalogSocket = "/run/paperfeed-catalog.sock";
 
   # check-config reads no key file, so a broken config fails the system build, not the timer.
   configFile =
@@ -22,6 +24,11 @@ let
     '';
 
   servePort = lib.toInt (lib.last (lib.splitString ":" cfg.serve.listen));
+
+  hasExplicitServingOptions = lib.any (option: option.highestPrio < (lib.mkOptionDefault null).priority) [
+    options.services.paperfeed.serve.enable
+    options.services.paperfeed.nginx.enable
+  ];
 
   hardening = {
     User = "paperfeed";
@@ -177,6 +184,31 @@ in
       };
     };
 
+    tailcat = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = !hasExplicitServingOptions;
+        defaultText = lib.literalMD "`true`, unless the configuration sets {option}`services.paperfeed.serve.enable` or {option}`services.paperfeed.nginx.enable`";
+        description = ''
+          Let readers reach the catalog through [Tailcat](https://github.com/tailscale/tailcat)
+          with one pairing code, and no open port, domain or certificate. The tunnel forwards
+          TCP port 8080 to the built-in server through a dedicated Unix socket.
+          Read the code with `sudo cat /run/paperfeed-tailcat/code` and paste it
+          in the app's Settings.
+
+          The code holds the tunnel's pre-shared key, so anyone who has it can read the catalog.
+          It stays the same across restarts. To replace it, stop `paperfeed-tailcat`, delete
+          `/var/lib/private/paperfeed-tailcat/server.private.json` and start it again.
+        '';
+      };
+      package = lib.mkOption {
+        type = lib.types.package;
+        default = pkgs.callPackage ./tailcat.nix { };
+        defaultText = lib.literalExpression "pkgs.callPackage ./nix/tailcat.nix { }";
+        description = "The tailcat package.";
+      };
+    };
+
     nginx = {
       enable = lib.mkEnableOption "an nginx virtual host for the catalog, with no access or error log";
       virtualHost = lib.mkOption {
@@ -204,7 +236,7 @@ in
     openFirewall = lib.mkOption {
       type = lib.types.bool;
       default = false;
-      description = "Open port 80 (and 443 with ACME or forceSSL) for nginx, and the built-in server's port when it is enabled.";
+      description = "Open port 80 (and 443 with ACME or forceSSL) for nginx, and the built-in server's port when {option}`services.paperfeed.serve.enable` is set. Tailcat needs no open port.";
     };
   };
 
@@ -272,6 +304,63 @@ in
         ExecStart = "${lib.getExe cfg.package} serve --config ${configFile}";
         Restart = "on-failure";
       };
+    };
+
+    systemd.sockets.paperfeed-catalog = lib.mkIf cfg.tailcat.enable {
+      description = "Paper Feed catalog socket";
+      socketConfig = {
+        ListenStream = catalogSocket;
+        SocketMode = "0666";
+        RemoveOnStop = true;
+      };
+    };
+
+    systemd.services.paperfeed-catalog = lib.mkIf cfg.tailcat.enable {
+      description = "Serve the Paper Feed catalog over a Unix socket";
+      serviceConfig = hardening // {
+        ExecStart = "${lib.getExe cfg.package} serve --config ${configFile} --socket-activation";
+        Restart = "on-failure";
+      };
+    };
+
+    # tailcat prints the pairing code, so none of its output reaches the journal. The code goes
+    # only to $RUNTIME_DIRECTORY/code, which only root can read.
+    systemd.services.paperfeed-tailcat = lib.mkIf cfg.tailcat.enable {
+      description = "Reach the Paper Feed catalog through Tailcat";
+      wantedBy = [ "multi-user.target" ];
+      wants = [ "network-online.target" ];
+      requires = [ "paperfeed-catalog.socket" ];
+      after = [
+        "network-online.target"
+        "paperfeed-catalog.socket"
+      ];
+      path = [ cfg.tailcat.package ];
+      environment.HOME = "%S/paperfeed-tailcat";
+      script = ''
+        key=$STATE_DIRECTORY/server.private.json
+        if [ ! -e "$key" ]; then
+          tailcat genkey --key="$STATE_DIRECTORY/new.private.json" --fixed-region --force >/dev/null 2>&1 ||
+            { echo "Could not create the Tailcat key. Is the network up?" >&2; exit 1; }
+          mv "$STATE_DIRECTORY/new.private.json" "$key"
+        fi
+        TAILCAT_ADDR_FILE=$RUNTIME_DIRECTORY/code exec tailcat serve --key="$key" ${lib.escapeShellArg "8080:${catalogSocket}"} >/dev/null 2>&1
+      '';
+      serviceConfig =
+        removeAttrs hardening [
+          "User"
+          "Group"
+        ]
+        // {
+          DynamicUser = true;
+          UMask = "0077";
+          StateDirectory = "paperfeed-tailcat";
+          StateDirectoryMode = "0700";
+          RuntimeDirectory = "paperfeed-tailcat";
+          RuntimeDirectoryMode = "0700";
+          RestrictAddressFamilies = hardening.RestrictAddressFamilies ++ [ "AF_NETLINK" ];
+          Restart = "on-failure";
+          RestartSec = "30s";
+        };
     };
 
     services.nginx = lib.mkIf cfg.nginx.enable {
