@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/mbdalpha/paper-feed/server/internal/catalog"
@@ -21,7 +22,8 @@ func TestTheContractExamplesAreValid(t *testing.T) {
 }
 
 // conformance is the contract's shared corpus: one v1 catalog per case, and cases.json saying
-// whether the server's validator accepts or rejects each one. The client's tests read it too.
+// whether the server's validator accepts or rejects each one, and for a rejection the error that
+// names the rule it breaks. The client's tests read it too.
 const conformance = "../../../docs/examples/conformance"
 
 func TestTheValidatorJudgesEveryConformanceCaseAsTheCorpusSays(t *testing.T) {
@@ -31,9 +33,13 @@ func TestTheValidatorJudgesEveryConformanceCaseAsTheCorpusSays(t *testing.T) {
 	}
 	var cases map[string]struct {
 		Server string `json:"server"`
+		Error  string `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &cases); err != nil {
 		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("cases.json lists no cases")
 	}
 	entries, err := os.ReadDir(conformance)
 	if err != nil {
@@ -57,8 +63,12 @@ func TestTheValidatorJudgesEveryConformanceCaseAsTheCorpusSays(t *testing.T) {
 					t.Errorf("Validate = %v, want the catalog accepted", err)
 				}
 			case "reject":
-				if err == nil {
-					t.Error("Validate accepted the catalog, want it rejected")
+				// A rejection for another reason, such as a missing fixture, does not show the rule holds.
+				if c.Error == "" {
+					t.Fatal("a rejected case needs the error that names its rule")
+				}
+				if err == nil || !strings.Contains(err.Error(), c.Error) {
+					t.Errorf("Validate = %v, want it rejected with %q", err, c.Error)
 				}
 			default:
 				t.Errorf("server expectation %q is neither accept nor reject", c.Server)
