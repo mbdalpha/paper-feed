@@ -81,12 +81,17 @@ func Load(path string) (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
-	if unknown := meta.Undecoded(); len(unknown) > 0 {
-		keys := make([]string, len(unknown))
-		for i, k := range unknown {
-			keys[i] = k.String()
+	var unknown []string
+	for _, k := range meta.Undecoded() {
+		// A provider's params go into the request body as they are, so any key under them is
+		// known. The decoder reports the keys of a table nested in them as undecoded.
+		if len(k) > 3 && k[0] == "providers" && k[2] == "params" {
+			continue
 		}
-		return nil, fmt.Errorf("%s: unknown keys: %s", path, strings.Join(keys, ", "))
+		unknown = append(unknown, k.String())
+	}
+	if len(unknown) > 0 {
+		return nil, fmt.Errorf("%s: unknown keys: %s", path, strings.Join(unknown, ", "))
 	}
 	if err := c.normalize(); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)

@@ -125,6 +125,8 @@ categories = ["cs.LG", "cs.CL", "cs.AI", "cs.CR"]
 # How many days back arxiv, biorxiv, medrxiv and openalex sources look. Default 5.
 lookback_days = 5
 # query = 'abs:"language model"'
+# Default "https://export.arxiv.org/api".
+# base_url = "https://export.arxiv.org/api"
 
 # huggingface-daily: the latest Hugging Face daily papers. They are arXiv papers, so they merge
 # with the arxiv source's copy and add their upvotes as the hfUpvotes signal.
