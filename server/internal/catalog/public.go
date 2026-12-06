@@ -16,8 +16,8 @@ import (
 	"github.com/mbdalpha/paper-feed/server/internal/atomicfile"
 )
 
-// Grace is how long a day file stays downloadable after it leaves the index (docs/catalog-v1.md),
-// and so how long a replaced generation stays on disk.
+// Grace is how long a day file stays downloadable after it leaves the index, and so how long a
+// replaced generation stays on disk.
 const Grace = 24 * time.Hour
 
 // Public is the public directory. It holds the catalog as immutable generations:

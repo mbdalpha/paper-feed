@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "topic": "ai-safety",
+  "date": "2026-11-28",
+  "papers": [
+    {
+      "id": "arxiv:2611.00001",
+      "source": "arxiv",
+      "title": "Evaluation and Restoration of Safety in Reasoning-Tuned LLMs",
+      "abstract": "Reasoning-tuned open models become less safe than their base models.",
+      "authors": [
+        "A. Researcher",
+        "B. Researcher"
+      ],
+      "categories": [
+        "cs.LG",
+        "cs.CL"
+      ],
+      "published": "2026-11-24",
+      "url": "https://arxiv.org/abs/2611.00001",
+      "pdfUrl": "https://arxiv.org/pdf/2611.00001",
+      "importance": 8,
+      "tags": [
+        "refusal",
+        "reasoning models"
+      ],
+      "why": "Shows a measurable safety regression from reasoning tuning and a cheap fix.",
+      "signals": {
+        "hfUpvotes": 12
+      }
+    }
+  ]
+}

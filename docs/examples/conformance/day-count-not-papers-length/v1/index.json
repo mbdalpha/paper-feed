@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "generatedAt": "2026-11-29T06:12:44Z",
+  "name": "Conformance",
+  "topics": [
+    {
+      "id": "ai-safety",
+      "name": "AI safety",
+      "description": "Alignment and evaluations of AI systems.",
+      "days": [
+        {
+          "date": "2026-11-29",
+          "path": "topics/ai-safety/2026-11-29.json",
+          "count": 3,
+          "sha256": "6479a8e079b0c4a8374a16a8a94bb45fcfee2fee20bfb05ad9099be46cf78e57"
+        }
+      ]
+    }
+  ]
+}

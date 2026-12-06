@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "topic": "ml-systems",
+  "date": "2026-11-29",
+  "papers": [
+    {
+      "id": "arxiv:2611.00001",
+      "source": "arxiv",
+      "title": "Evaluation and Restoration of Safety in Reasoning-Tuned LLMs",
+      "abstract": "Reasoning-tuned open models become less safe than their base models.",
+      "authors": [
+        "A. Researcher",
+        "B. Researcher"
+      ],
+      "categories": [
+        "cs.LG",
+        "cs.CL"
+      ],
+      "published": "2026-11-24",
+      "url": "https://arxiv.org/abs/2611.00001",
+      "pdfUrl": "https://arxiv.org/pdf/2611.00001",
+      "importance": 8,
+      "tags": [
+        "refusal",
+        "reasoning models"
+      ],
+      "why": "Shows a measurable safety regression from reasoning tuning and a cheap fix.",
+      "signals": {
+        "hfUpvotes": 12
+      }
+    },
+    {
+      "id": "openalex:W4400000001",
+      "source": "openalex",
+      "title": "Auditing Language Model Refusals Across Languages",
+      "abstract": "",
+      "authors": [],
+      "categories": [],
+      "published": "2026-11-20",
+      "url": "https://doi.org/10.1145/0000000.0000001",
+      "pdfUrl": null,
+      "importance": 5,
+      "tags": [
+        "refusal"
+      ],
+      "why": "A careful audit, though the gains are incremental."
+    }
+  ]
+}

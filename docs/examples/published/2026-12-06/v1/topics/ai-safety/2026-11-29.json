@@ -1,0 +1,37 @@
+{
+  "schema": 1,
+  "topic": "ai-safety",
+  "date": "2026-11-29",
+  "papers": [
+    {
+      "id": "arxiv:2611.33515",
+      "source": "arxiv",
+      "title": "Evaluation and Restoration of Safety in Reasoning-Tuned LLMs",
+      "abstract": "Reasoning-tuned open models become less safe than their base models. We measure the drop and restore safety with a light fine-tuning step.",
+      "authors": ["A. Researcher", "B. Researcher"],
+      "categories": ["cs.LG", "cs.CL"],
+      "published": "2026-11-24",
+      "url": "https://arxiv.org/abs/2611.33515",
+      "pdfUrl": "https://arxiv.org/pdf/2611.33515",
+      "importance": 8,
+      "tags": ["refusal", "reasoning models", "safety evaluation"],
+      "why": "Shows a measurable safety regression from reasoning tuning and a cheap fix.",
+      "signals": {}
+    },
+    {
+      "id": "arxiv:2611.34776",
+      "source": "arxiv",
+      "title": "DFly2: Turbocharging Long-Context Speculative Decoding by Sharing the Target's Sparsity",
+      "abstract": "To avoid the quadratic cost of dense attention over long contexts, models have turned natively sparse. We present DFly2, a block-parallel drafter that shares the target's sparsity.",
+      "authors": ["Hong Liu", "Rui Cen", "Junhan Shi", "Jianchen Zhu"],
+      "categories": ["cs.CL", "cs.LG"],
+      "published": "2026-11-25",
+      "url": "https://arxiv.org/abs/2611.34776",
+      "pdfUrl": "https://arxiv.org/pdf/2611.34776",
+      "importance": 3,
+      "tags": ["speculative decoding"],
+      "why": "An efficiency paper with little bearing on safety.",
+      "signals": { "hfUpvotes": 31 }
+    }
+  ]
+}

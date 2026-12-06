@@ -1181,3 +1181,132 @@ func TestADaysGraceRunsFromTheSwitchNotTheStartOfASlowRefresh(t *testing.T) {
 		t.Errorf("ai-safety day files 23.9 hours after it left the index = %v, want its day still served", got)
 	}
 }
+
+// published holds catalogs exactly as earlier releases wrote them, one folder per snapshot. Add
+// one whenever the example catalog's format changes.
+const published = "../../../docs/examples/published"
+
+// An upgraded server finds day files an earlier release wrote, and carries them forward. A change
+// within schema 1 must keep them published, also when a topic fails and keeps its live days.
+func TestAnUpgradedServerKeepsPublishingTheDaysAnEarlierReleaseWrote(t *testing.T) {
+	snapshots, err := os.ReadDir(published)
+	if err != nil || len(snapshots) == 0 {
+		t.Fatalf("no published snapshots: %v", err)
+	}
+	// An earlier release left either its live generation or, before generations, a plain v1/.
+	layouts := map[string]func(t *testing.T, public string, old fs.FS){
+		"generation": func(t *testing.T, public string, old fs.FS) {
+			if err := os.CopyFS(filepath.Join(public, ".generations", "1", "v1"), mustSub(t, old, "v1")); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(".generations/1/v1", filepath.Join(public, "v1")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"plain": func(t *testing.T, public string, old fs.FS) {
+			if err := os.CopyFS(filepath.Join(public, "v1"), mustSub(t, old, "v1")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	}
+	for _, s := range snapshots {
+		for layout, install := range layouts {
+			t.Run(s.Name()+"/"+layout, func(t *testing.T) {
+				old := os.DirFS(filepath.Join(published, s.Name()))
+				var want catalog.Index
+				raw, err := fs.ReadFile(old, "v1/index.json")
+				if err != nil {
+					t.Fatal(err)
+				}
+				if err := json.Unmarshal(raw, &want); err != nil {
+					t.Fatal(err)
+				}
+
+				if len(want.Topics) < 2 {
+					t.Fatal("the snapshot needs a topic that fails and one that publishes")
+				}
+				w := newWorld(t)
+				var topics []string
+				fresh := map[string][]entry{}
+				for i, topic := range want.Topics {
+					cat := "cs.T" + string(rune('A'+i)) // the mock reads letters only
+					w.down[cat] = i == 0                // the first topic fails and keeps its live days
+					fresh[topic.ID] = recent(100*(i+1), 2)
+					w.set(cat, fresh[topic.ID])
+					topics = append(topics, w.topic(topic.ID, cat, ""))
+				}
+				r := w.config(t, topics...)
+				if err := os.MkdirAll(r.public, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				install(t, r.public, old)
+				day, err := time.Parse(time.DateOnly, want.Topics[0].Days[0].Date)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				failed := want.Topics[0].ID
+				if err := r.refresh(t, day.Add(6*time.Hour)); err == nil || !strings.Contains(err.Error(), "topic "+failed) {
+					t.Fatalf("refresh = %v, want topic %s's injected failure", err, failed)
+				}
+
+				if err := catalog.Validate(os.DirFS(r.public)); err != nil {
+					t.Fatalf("catalog after upgrade: %v", err)
+				}
+				got := r.index(t)
+				for _, topic := range want.Topics {
+					for _, d := range topic.Days {
+						var oldDay catalog.Day
+						raw, err := fs.ReadFile(old, "v1/"+d.Path)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := json.Unmarshal(raw, &oldDay); err != nil {
+							t.Fatal(err)
+						}
+						if !listed(got, topic.ID, d.Date) {
+							t.Fatalf("%s %s left the index after the upgrade", topic.ID, d.Date)
+						}
+						kept := ids(r.day(t, topic.ID, d.Date).Papers)
+						for _, id := range ids(oldDay.Papers) {
+							if !slices.Contains(kept, id) {
+								t.Errorf("%s %s lost %s after the upgrade", topic.ID, d.Date, id)
+							}
+						}
+					}
+					// A healthy topic shows the refresh published a new generation.
+					if topic.ID == failed {
+						continue
+					}
+					today := ids(r.day(t, topic.ID, day.Format(time.DateOnly)).Papers)
+					for _, e := range fresh[topic.ID] {
+						if !slices.Contains(today, "arxiv:"+e.id) {
+							t.Errorf("%s did not publish its new paper %s", topic.ID, e.id)
+						}
+					}
+				}
+			})
+		}
+	}
+}
+
+func listed(idx catalog.Index, topic, date string) bool {
+	for _, t := range idx.Topics {
+		if t.ID == topic {
+			for _, d := range t.Days {
+				if d.Date == date {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func mustSub(t *testing.T, fsys fs.FS, dir string) fs.FS {
+	sub, err := fs.Sub(fsys, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sub
+}

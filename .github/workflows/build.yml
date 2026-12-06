@@ -31,6 +31,12 @@ jobs:
       run:
         working-directory: client
     steps:
+      # The APK's versionCode is the run number, which restarts when this file is renamed, and an
+      # APK with a lower versionCode does not install over the current one.
+      - name: Check the workflow keeps its file name
+        working-directory: .
+        run: test "${GITHUB_WORKFLOW_REF%%@*}" = "$GITHUB_REPOSITORY/.github/workflows/build.yml"
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-java@v6
@@ -54,6 +60,19 @@ jobs:
 
       - name: Unit tests
         run: ./gradlew testDebugUnitTest
+
+      # Anyone with the APK can read BuildConfig, so a key compiled into it is public. Check the
+      # release variant, which the signed APK uses, as well as debug.
+      - name: BuildConfig holds only the build's identity
+        run: |
+          ./gradlew generateDebugBuildConfig generateReleaseBuildConfig
+          for variant in debug release; do
+            fields=$(grep -oP 'public static final \S+ \K\w+' "app/build/generated/source/buildConfig/$variant/dev/paperfeed/BuildConfig.java" | sort | xargs)
+            if [[ "$fields" != "APPLICATION_ID BUILD_TYPE DEBUG VERSION_CODE VERSION_NAME" ]]; then
+              echo "::error::$variant BuildConfig has fields: $fields"
+              exit 1
+            fi
+          done
 
       - name: Release script tests
         working-directory: .
